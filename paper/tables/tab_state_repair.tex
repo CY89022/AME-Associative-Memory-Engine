@@ -1,0 +1,43 @@
+\begin{table*}[p]
+\centering
+\small
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.12}
+\caption{State recovery and repair. Panels A and B use a 30-day time scale. Panel C uses 120 streams of 512 positions with a 32-position candidate window and a 128-position statistics window.}
+\label{tab:v4_state_retraction}
+\par\medskip\textbf{A. Habit identification (percent and hits)}\par\smallskip
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Method & Before & After withdrawal & Override & Restored\\
+\midrule
+DiscreteWindow & 71.25 (171/240) & 86.25 (207/240) & 960/960 & 240/240\\
+HebbianDualTrack & 68.33 (164/240) & 77.50 (186/240) & 960/960 & 240/240\\
+LayeredAbelian & 62.08 (149/240) & 77.92 (187/240) & 960/960 & 240/240\\
+\textbf{WindowedAbelian} & 71.25 (171/240) & 83.75 (201/240) & 960/960 & 240/240\\
+\bottomrule
+\end{tabular*}
+\par\medskip\textbf{B. Single deletion at history length $n=1000$}\par\smallskip
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Method & Checks & Bitwise & Within $10^{-12}$ & Max. error & P50 / P95 ($\mu$s)\\
+\midrule
+DiscreteWindow & 999 & 101/101 & 101/101 & 0 & 144.50 / 157.50\\
+HebbianDualTrack & 1000 & 101/101 & 101/101 & 0 & 985.80 / 1161.30\\
+LayeredAbelian & 1 & 0/101 & 101/101 & $6.61\times 10^{-13}$ & 3.60 / 4.90\\
+\textbf{WindowedAbelian} & 1 & 101/101 & 101/101 & 0 & 5.70 / 7.70\\
+\bottomrule
+\end{tabular*}
+\par\medskip\textbf{C. Agreement with full reconstruction}\par\smallskip
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrr@{}}
+\toprule
+Repair & Links & Sums & Top 4 & Joint & Max. error & Reread & Checks & All steps\\
+\midrule
+Filter only & 3/120 & 96/120 & 104/120 & 3/120 & 2.5 & 0.00 / 0.00 & 0.000 / 0.000 & 0/120\\
+Window scan & 120/120 & 120/120 & 120/120 & 120/120 & 0 & 11.23 / 12.11 & 2.991 / 3.088 & 120/120\\
+Indexed & 120/120 & 120/120 & 120/120 & 120/120 & 0 & 2.34 / 2.73 & 0.091 / 0.185 & 120/120\\
+\bottomrule
+\end{tabular*}
+\par\smallskip\begin{minipage}{\linewidth}\footnotesize
+Panel B times deletion and one readout. The floating-point error refers to the inner sum. Panel C reports the first deletion except for the last column, which requires joint agreement at every step. Reread gives median / 95th percentile of distinct live positions (percent). Checks give median percentages of a full scan, excluding / including tombstone skips.
+\end{minipage}
+\end{table*}

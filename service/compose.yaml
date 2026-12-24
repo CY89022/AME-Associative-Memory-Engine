@@ -1,0 +1,42 @@
+name: ame-phase1
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    environment:
+      POSTGRES_DB: ame
+      POSTGRES_PASSWORD: ame-local-admin
+    ports: ["127.0.0.1:${AME_DB_PORT:-55432}:5432"]
+    volumes:
+      - ame-db:/var/lib/postgresql
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ame"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  migrate:
+    build: .
+    env_file: .env
+    environment:
+      AME_MIGRATION_URL: postgresql+psycopg://postgres:ame-local-admin@db:5432/ame
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db: {condition: service_healthy}
+  api:
+    build: .
+    env_file: .env
+    environment:
+      AME_DATABASE_URL: postgresql+psycopg://ame_app:ame-local-app@db:5432/ame
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+  worker:
+    build: .
+    env_file: .env
+    environment:
+      AME_DATABASE_URL: postgresql+psycopg://ame_app:ame-local-app@db:5432/ame
+    command: ["python", "-m", "ame.worker"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+volumes:
+  ame-db:

@@ -1,0 +1,6 @@
+-r requirements.txt
+matplotlib==3.11.2
+Pillow==13.0.0
+httpx==0.28.1
+pydantic==2.14.3
+pydantic-settings==2.16.3

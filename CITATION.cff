@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "Please cite the AME preprint using the reference below."
+title: "AME: Associative Memory Engine"
+type: software
+authors:
+  - family-names: "Yu"
+    given-names: "Chen"
+  - family-names: "qiu"
+    given-names: "ripeng"
+repository-code: "https://github.com/CY89022/AME-Associative-Memory-Engine"
+preferred-citation:
+  type: unpublished
+  title: "Immutable Provenance, Windowed Abelian Statistics, and Indexed Counterfactual Rediscovery for Retractable Long-Term Agent Memory"
+  authors:
+    - family-names: "Yu"
+      given-names: "Chen"
+    - family-names: "qiu"
+      given-names: "ripeng"
+  year: 2026
+  month: 12
+  notes: "Preprint"
+  url: "https://github.com/CY89022/AME-Associative-Memory-Engine/blob/main/output/pdf/AME-Chen-Yu.pdf"

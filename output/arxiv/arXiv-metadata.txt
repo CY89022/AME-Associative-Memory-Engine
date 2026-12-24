@@ -1,0 +1,17 @@
+Title
+Immutable Provenance, Windowed Abelian Statistics, and Indexed Counterfactual Rediscovery for Retractable Long-Term Agent Memory
+
+Authors
+Chen Yu, ripeng qiu
+
+Abstract
+Retracting a source from an agent's memory can change which surviving record best explains an ambiguous mention. Deleting only the edges derived from that source can therefore leave the memory graph incomplete. Our Unified V4 implementation uses immutable source records, explicit revisions, and sliding-window integer statistics. We give sufficient conditions under which a reverse index identifies the mentions that require repair. Under these conditions, choosing the highest-ranked surviving candidate reproduces the bindings obtained by rebuilding the graph. On 120 controlled streams, indexed repair matched full reconstruction after both single and sequential deletions while rereading a median of 2.34% of stream positions for a single deletion. In a closed-loop retrieval experiment with 288 synthetic queries, diffusion and local chain assembly recovered 240 complete evidence chains under a four-node budget. After retraction, retrieval succeeded on 25 of 72 queries, exactly those for which the target ticket ranked among the top three seeds. With the same retrieved records, a language model answered 212 of 288 questions exactly under a standard prompt and 211 under stricter evidence rules. On 24 multi-hop questions from the LoCoMo dialogue benchmark, all four retrieval variants recovered only four chains each. These results distinguish exact state repair from the remaining challenge of finding relevant evidence in natural dialogue.
+
+Comments
+15 pages, 5 figures, 3 tables
+
+Suggested primary category
+cs.IR (Information Retrieval)
+
+Possible secondary category
+cs.CL (Computation and Language)

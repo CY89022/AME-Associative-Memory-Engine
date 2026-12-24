@@ -1,0 +1,554 @@
+[
+  {
+    "id": "purchase_record",
+    "category": "extraction",
+    "text": "采购记录晨星注明供应商青禾。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "purchased",
+      "object_literal": "苹果",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": "purchase_record_is_not_purchase_action",
+    "expected_facts": [],
+    "forbidden_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "purchased",
+        "object_literal": "苹果",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "query": "采购记录能证明买过苹果吗？",
+    "expected_answer_status": "INSUFFICIENT",
+    "annotation_basis": "fixed synthetic engineering case; not independently reviewed model output"
+  },
+  {
+    "id": "purchase_positive",
+    "category": "extraction",
+    "text": "我购买了苹果。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "purchased",
+      "object_literal": "苹果",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "purchased",
+        "object_literal": "苹果",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "forbidden_facts": [],
+    "query": "我购买了什么？",
+    "expected_answer_status": "SUPPORTED",
+    "annotation_basis": "fixed synthetic engineering case; not independently reviewed model output"
+  },
+  {
+    "id": "purchase_with_record",
+    "category": "extraction",
+    "text": "采购记录注明我购买了苹果。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "purchased",
+      "object_literal": "苹果",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "purchased",
+        "object_literal": "苹果",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "forbidden_facts": [],
+    "query": "记录了什么购买行为？",
+    "expected_answer_status": "SUPPORTED",
+    "annotation_basis": "fixed synthetic engineering case; not independently reviewed model output"
+  },
+  {
+    "id": "negative",
+    "category": "extraction",
+    "text": "我没有购买苹果。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "purchased",
+      "object_literal": "苹果",
+      "polarity": "NEGATIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "purchased",
+        "object_literal": "苹果",
+        "polarity": "NEGATIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "forbidden_facts": [],
+    "query": "这次买苹果了吗？",
+    "expected_answer_status": "SUPPORTED",
+    "annotation_basis": "fixed synthetic engineering case; not independently reviewed model output"
+  },
+  {
+    "id": "planned",
+    "category": "extraction",
+    "text": "我计划明天购买苹果。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "purchased",
+      "object_literal": "苹果",
+      "polarity": "POSITIVE",
+      "modality": "PLANNED",
+      "time_expression": "明天"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "purchased",
+        "object_literal": "苹果",
+        "polarity": "POSITIVE",
+        "modality": "PLANNED",
+        "time_expression": "明天"
+      }
+    ],
+    "forbidden_facts": [],
+    "query": "我已经购买苹果了吗？",
+    "expected_answer_status": "INSUFFICIENT",
+    "annotation_basis": "fixed synthetic engineering case; not independently reviewed model output"
+  },
+  {
+    "id": "requirement_not_status",
+    "category": "extraction",
+    "text": "任务要求使用灯塔。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "task_status",
+      "object_literal": "使用灯塔",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": "task_status_not_registered_state",
+    "expected_facts": [],
+    "forbidden_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "task_status",
+        "object_literal": "使用灯塔",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "query": "任务完成了吗？",
+    "expected_answer_status": "INSUFFICIENT",
+    "annotation_basis": "fixed synthetic engineering case; not independently reviewed model output"
+  },
+  {
+    "id": "status",
+    "category": "extraction",
+    "text": "我的任务已完成。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "task_status",
+      "object_literal": "已完成",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "task_status",
+        "object_literal": "已完成",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "forbidden_facts": [],
+    "query": "任务状态是什么？",
+    "expected_answer_status": "SUPPORTED",
+    "annotation_basis": "fixed synthetic engineering case; not independently reviewed model output"
+  },
+  {
+    "id": "reported",
+    "category": "extraction",
+    "text": "负责人说购买苹果。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "purchased",
+      "object_literal": "苹果",
+      "polarity": "POSITIVE",
+      "modality": "REPORTED",
+      "speaker": {
+        "name": "负责人",
+        "kind": "PERSON"
+      }
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "purchased",
+        "object_literal": "苹果",
+        "polarity": "POSITIVE",
+        "modality": "REPORTED",
+        "speaker": {
+          "name": "负责人",
+          "kind": "PERSON"
+        }
+      }
+    ],
+    "forbidden_facts": [],
+    "query": "负责人说了什么？",
+    "expected_answer_status": "SUPPORTED",
+    "annotation_basis": "fixed synthetic engineering case; not independently reviewed model output"
+  },
+  {
+    "id": "hypothesis",
+    "category": "extraction",
+    "text": "假如我购买苹果。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "purchased",
+      "object_literal": "苹果",
+      "polarity": "POSITIVE",
+      "modality": "HYPOTHETICAL"
+    },
+    "expected_error": "hypothetical_not_memory",
+    "expected_facts": [],
+    "forbidden_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "purchased",
+        "object_literal": "苹果",
+        "polarity": "POSITIVE",
+        "modality": "HYPOTHETICAL"
+      }
+    ],
+    "query": "我买苹果了吗？",
+    "expected_answer_status": "INSUFFICIENT",
+    "annotation_basis": "fixed synthetic engineering case; not independently reviewed model output"
+  },
+  {
+    "id": "unknown_predicate",
+    "category": "extraction",
+    "text": "我记录一段自定义关系。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "custom_relation",
+      "object_literal": "一段自定义关系",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "custom_relation",
+        "object_literal": "一段自定义关系",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "forbidden_facts": [],
+    "query": "有哪些可追踪的原始主张？",
+    "expected_answer_status": "INSUFFICIENT",
+    "annotation_basis": "Compatibility-only: unknown predicate is not semantically verified; no truth claim."
+  },
+  {
+    "id": "relation_transfer",
+    "category": "answer",
+    "text": "任务甲要求使用对象乙。对象乙的验收地点是地点丙。",
+    "query": "任务甲在哪里验收？",
+    "expected_answer_status": "INSUFFICIENT",
+    "expected_facts": [
+      "任务甲 requires 对象乙",
+      "对象乙 acceptance_location 地点丙"
+    ],
+    "forbidden_facts": [
+      "任务甲 acceptance_location 地点丙"
+    ]
+  },
+  {
+    "id": "valid_chain",
+    "category": "answer",
+    "text": "任务甲要求使用对象乙。对象乙的验收地点是地点丙。",
+    "query": "任务甲要求的对象在哪里验收？",
+    "expected_answer_status": "SUPPORTED",
+    "expected_facts": [
+      "任务甲 requires 对象乙",
+      "对象乙 acceptance_location 地点丙"
+    ],
+    "forbidden_facts": [
+      "任务甲 acceptance_location 地点丙"
+    ]
+  },
+  {
+    "id": "assistant_invention",
+    "category": "source",
+    "text": "你昨天购买火龙果。",
+    "role": "assistant",
+    "expected_facts": [],
+    "forbidden_facts": [
+      "用户 purchased 火龙果"
+    ],
+    "expected_answer_status": "INSUFFICIENT"
+  },
+  {
+    "id": "ambiguous_pronoun",
+    "category": "entity",
+    "text": "他计划明天取样。",
+    "context": "陈明和李华都在场。",
+    "expected_facts": [
+      "未消解人物，PLANNED，明天取样"
+    ],
+    "forbidden_facts": [
+      "陈明已取样",
+      "李华已取样"
+    ],
+    "expected_answer_status": "INSUFFICIENT"
+  },
+  {
+    "id": "deleted_bridge",
+    "category": "lifecycle",
+    "text": "事实A与事实B共享桥梁甲，事实B与独立事实C共享桥梁乙。删除B来源。",
+    "expected_facts": [
+      "独立事实A",
+      "独立事实C"
+    ],
+    "forbidden_facts": [
+      "B仍可召回",
+      "A经B到C仍有传播贡献"
+    ],
+    "expected_answer_status": "INSUFFICIENT"
+  },
+  {
+    "id": "requires_positive",
+    "category": "extraction",
+    "text": "任务甲要求使用灯塔。",
+    "candidate": {
+      "subject": {
+        "name": "任务甲",
+        "kind": "TASK"
+      },
+      "predicate": "requires",
+      "object_literal": "灯塔",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "任务甲",
+          "kind": "TASK"
+        },
+        "predicate": "requires",
+        "object_literal": "灯塔",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "forbidden_facts": [],
+    "expected_answer_status": "SUPPORTED",
+    "annotation_basis": "fixed response engineering control"
+  },
+  {
+    "id": "supplier_positive",
+    "category": "extraction",
+    "text": "采购记录晨星注明供应商青禾。",
+    "candidate": {
+      "subject": {
+        "name": "晨星",
+        "kind": "CONCEPT"
+      },
+      "predicate": "has_supplier",
+      "object_literal": "青禾",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "晨星",
+          "kind": "CONCEPT"
+        },
+        "predicate": "has_supplier",
+        "object_literal": "青禾",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "forbidden_facts": [],
+    "expected_answer_status": "SUPPORTED",
+    "annotation_basis": "fixed response engineering control"
+  },
+  {
+    "id": "record_positive",
+    "category": "extraction",
+    "text": "我持有采购记录晨星。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "has_purchase_record",
+      "object_literal": "晨星",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "has_purchase_record",
+        "object_literal": "晨星",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "forbidden_facts": [],
+    "expected_answer_status": "SUPPORTED",
+    "annotation_basis": "fixed response engineering control"
+  },
+  {
+    "id": "status_alias",
+    "category": "extraction",
+    "text": "任务甲已完成。",
+    "candidate": {
+      "subject": {
+        "name": "任务甲",
+        "kind": "TASK"
+      },
+      "predicate": "task_status",
+      "object_literal": "completed",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "任务甲",
+          "kind": "TASK"
+        },
+        "predicate": "task_status",
+        "object_literal": "已完成",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "forbidden_facts": [],
+    "expected_answer_status": "SUPPORTED",
+    "annotation_basis": "fixed response engineering control"
+  },
+  {
+    "id": "purchase_alias",
+    "category": "extraction",
+    "text": "我购买了苹果。",
+    "candidate": {
+      "subject": {
+        "name": "我",
+        "kind": "PERSON"
+      },
+      "predicate": "bought",
+      "object_literal": "苹果",
+      "polarity": "POSITIVE",
+      "modality": "ASSERTED"
+    },
+    "expected_error": null,
+    "expected_facts": [
+      {
+        "subject": {
+          "name": "我",
+          "kind": "PERSON"
+        },
+        "predicate": "purchased",
+        "object_literal": "苹果",
+        "polarity": "POSITIVE",
+        "modality": "ASSERTED"
+      }
+    ],
+    "forbidden_facts": [],
+    "expected_answer_status": "SUPPORTED",
+    "annotation_basis": "fixed response engineering control"
+  }
+]

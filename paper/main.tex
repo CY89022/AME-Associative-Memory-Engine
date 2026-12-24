@@ -1,0 +1,392 @@
+% Preprint / arXiv two-column technical report format.
+\documentclass[11pt,letterpaper,twocolumn]{article}
+
+\usepackage[margin=0.85in,columnsep=0.25in]{geometry}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{placeins}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{natbib}
+\usepackage[colorlinks=true,citecolor=blue!60!black,linkcolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\setlength{\emergencystretch}{1.5em}
+\raggedbottom
+\setcounter{topnumber}{3}
+\renewcommand{\dbltopfraction}{0.88}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\dblfloatpagefraction}{0.60}
+\newcommand{\paperTitle}{Immutable Provenance, Windowed Abelian Statistics, and Indexed Counterfactual Rediscovery for Retractable Long-Term Agent Memory}
+\hypersetup{pdftitle={\paperTitle},pdfauthor={Chen Yu, ripeng qiu},pdfsubject={Retractable long-term memory for language model agents}}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+
+\newcommand{\Wassoc}{W_t^{\mathrm{assoc}}}
+\newcommand{\Tset}{\mathcal{T}_t}
+
+\title{\textbf{\paperTitle}}
+\author{Chen Yu \qquad ripeng qiu\\[2pt]\small\href{mailto:y19960108@gmail.com}{\texttt{y19960108@gmail.com}}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\setlength{\rightskip}{0pt plus .8em}
+
+\begin{abstract}
+Retracting a source from an agent's memory can change which surviving record best explains an ambiguous mention. Deleting only the edges derived from that source can therefore leave the memory graph incomplete. Our Unified V4 implementation uses immutable source records, explicit revisions, and sliding-window integer statistics. We give sufficient conditions under which a reverse index identifies the mentions that require repair. Under these conditions, choosing the highest-ranked surviving candidate reproduces the bindings obtained by rebuilding the graph. On 120 controlled streams, indexed repair matched full reconstruction after both single and sequential deletions while rereading a median of 2.34\% of stream positions for a single deletion. In a closed-loop retrieval experiment with 288 synthetic queries, diffusion and local chain assembly recovered 240 complete evidence chains under a four-node budget. After retraction, retrieval succeeded on 25 of 72 queries, exactly those for which the target ticket ranked among the top three seeds. With the same retrieved records, a language model answered 212 of 288 questions exactly under a standard prompt and 211 under stricter evidence rules. On 24 multi-hop questions from the LoCoMo dialogue benchmark, all four retrieval variants recovered only four chains each. These results distinguish exact state repair from the remaining challenge of finding relevant evidence in natural dialogue.
+
+\end{abstract}
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Persistent memory enables LLM agents to link scattered observations across sessions, track evolving user habits, obey explicit overrides, and retract erroneous or withdrawn sources \citep{packer2023memgpt,maharana2024locomo,wu2025longmemeval}. Building a longitudinal memory engine that remains faithful under continuous updates and retractions exposes three distinct structural tensions:
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=3pt]
+    \item \textbf{Associative reachability and query-driven drift.} Dense retrieval and rank fusion \citep{lewis2020retrieval,cormack2009reciprocal} can miss a fact that shares no lexical anchor with a query. Graph retrieval can connect distant entities \citep{gutierrez2024hipporag,edge2024graphrag}. If retrieval also reinforces co-activated edges \citep{zhu2026helamem}, accidental matches may persist. Query-only attacks provide an additional reason to study retrieval feedback \citep{dong2025minja}.
+    \item \textbf{Changepoint accuracy vs.\ algebraic reversibility.} Soft relation statistics must aggregate noisy recurring observations while discounting stale habits. Clipped discrete counters resist tail noise during habit shifts, whereas unclipped additive sums form an Abelian group permitting $O(1)$ single-item subtraction. However, floating-point exponential accumulators suffer non-associative rounding drift ($0/101$ bitwise agreement at $n{=}1000$) and long-tail interference from ancient regimes, while fixed-endpoint quantization assumes a known end time.
+    \item \textbf{Non-monotone source retraction.} Consider a baseline that drops every derived edge citing a withdrawn source. If a device alias was linked to the highest-confidence declaration in a fixed window, removing that declaration can make a previously suppressed candidate the winner. Filtering alone cannot recover this link.
+\end{itemize}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig1_architecture.pdf}
+    \caption{Memory operations. Entity linking indexes candidates at ingestion. Explicit revisions mask the underlying integer statistics during retrieval. Retraction triggers local repair for mentions whose winning declaration was withdrawn.}
+    \label{fig:arch}
+\end{figure*}
+
+We study three aspects of this design (Figure~\ref{fig:arch}).
+\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=3pt]
+    \item \textbf{Drift and normalization.} We derive the exact conditional drift of clipped co-retrieval updates. A fast-escape example shows why a stable mean fixed point need not imply long stochastic residence (Proposition~\ref{prop:clipped_drift}). We also identify when row normalization cancels uniform decay in rows with or without structural edges (Proposition~\ref{prop:row_decay}).
+    \item \textbf{Exact local repair.} We sum quantized contributions in a sliding window over $(\mathbb{Z},+)$. Expiration and retraction use exact integer subtraction. Theorem~\ref{thm:rediscovery} gives conditions we can check before deletion. If windows preserve tombstones and rankings satisfy independence of irrelevant alternatives (IIA), an index of winning declarations lets us recover the same bindings as a full rebuild. We show how compressed windows and mutual exclusion can break this guarantee.
+    \item \textbf{Evaluation.} We compare retrieval on controlled graphs, measure state recovery and repair on separate event streams, and examine natural dialogue and generated answers in additional diagnostics.
+\end{enumerate}
+
+% ============================================================================
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Graph-augmented and multi-hop RAG.}
+Lexical and dense retrieval offer complementary signals \citep{robertson2009probabilistic,lewis2020retrieval,cormack2009reciprocal}. GraphRAG partitions an entity graph into communities and combines community summaries to answer global questions \citep{edge2024graphrag}. HippoRAG uses personalized PageRank to retrieve related concepts \citep{gutierrez2024hipporag,page1999pagerank}. We examine when row normalization cancels time decay (Proposition~\ref{prop:row_decay}) and whether a small retrieval budget can accommodate complete evidence chains.
+
+\paragraph{Dynamic agent memories.}
+Synapse uses spreading activation, lateral inhibition, and temporal decay \citep{collins1975spreading,jiang2026synapse}. HeLa-Mem strengthens connections between memories co-activated during retrieval \citep{hebb1949organization,zhu2026helamem}. Other systems manage context, link notes, consolidate memories, or track temporal relations \citep{packer2023memgpt,xu2025amem,chhikara2025mem0,rasmussen2025zep}. Our queries are read-only, which removes a direct route from retrieval noise to persistent edge updates.
+
+\paragraph{Machine unlearning and incremental view maintenance.}
+Machine unlearning motivates comparison with a system rebuilt from the retained observations \citep{bourtoule2021machine}. Here the comparison concerns derived memory state. Provenance annotations track how source records contribute to derived results \citep{green2007provenance}. Incremental view maintenance studies how to update such results after changes \citep{gupta1993maintaining}. We distinguish subtracting a known summand from finding a replacement for a deleted maximum. In the sliding-window setting \citep{datar2002windows}, we retain indexed contributions to support exact subtraction.
+
+% ============================================================================
+\section{Theoretical Analysis}
+\label{sec:theory}
+
+\subsection{Streaming Memory Model}
+An agent ingests an ordered stream $X = (x_1, \dots, x_T)$ of user turns, explicit override directives, read-only queries at time $\tau_q$, and retraction requests adding source IDs $D$ to a tombstone set $\Tset$. Surviving stream coordinates $X^{-D}$ replace deleted sources with tombstones without compressing indices. Assistant outputs never enter factual storage or plasticity ledgers.
+
+\subsection{Clipped Co-Retrieval Drift and Finite Stochastic Residence}
+We adapt the co-activation rule in Eq.~(1) of \citet{zhu2026helamem} by explicitly clipping the result to $[0,1]$. For an edge without write-time factual support, let
+\begin{equation}
+w_{t+1} = \operatorname{clip}\big(a w_t + \eta I_t,\; 0,\; 1\big), \quad a = 1 - \lambda,
+\label{eq:clipped_update}
+\end{equation}
+where $\lambda \in (0,1)$, $\eta > 0$, and $I_t \in \{0,1\}$ indicates co-retrieval into Top-$K$ with conditional probability $p(w_t) = \Pr(I_t = 1 \mid w_t) \in [0,1]$. For the escape bound, assume that the conditional probability given the entire past is also $p(w_t)$.
+
+\begin{proposition}[Clipped Drift, Mean Stability, and Finite Residence]
+\label{prop:clipped_drift}
+Under Eq.~\eqref{eq:clipped_update}, the exact single-step conditional drift and mean map are
+\begin{equation}
+\begin{aligned}
+D(w)&=\mathbb{E}[w_{t+1}-w_t\mid w_t=w]\\
+    &=-\lambda w+p(w)\min\{\eta,1-aw\},
+\end{aligned}
+\label{eq:exact_drift}
+\end{equation}
+and $F(w) = w + D(w)$. In particular, $D(1) = -\lambda + p(1)\min\{\eta, \lambda\} \le 0$, so $w=1$ is absorbing \emph{if and only if} $\eta \ge \lambda$ and $p(1)=1$.
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+    \item \textbf{Three mean fixed points.} If $p$ is continuous and $0 < u < v < 1$ satisfy $D(0) > 0$, $D(u) < 0$, $D(v) > 0$, and $D(1) < 0$, then $(0,u)$, $(u,v)$, and $(v,1)$ each contain at least one root of $D$. If each interval has a unique transverse root away from the kink $w_{\mathrm{kink}} = (1-\eta)/a$ and $p$ is non-decreasing and differentiable at each root, then $F$ is non-decreasing with $0 \le F'(r_{\mathrm{low}}) < 1$, $F'(r_{\mathrm{mid}}) > 1$, and $0 \le F'(r_{\mathrm{high}}) < 1$.
+    \item \textbf{Finite stochastic escape.} Let $H = [h, 1]$ ($h > 0$) and $T_{\mathrm{exit}} = \inf\{t \ge 1 : w_t < h\}$ from $w_0 \in H$. Whenever $\sup_{w \in H} p(w) \le 1 - \delta$ ($\delta > 0$), choosing integer $m$ with $a^m < h$ yields
+    \begin{equation}
+    \begin{aligned}
+    \Pr(T_{\mathrm{exit}}>n)&\le (1-\delta^m)^{\lfloor n/m\rfloor},\\
+    \mathbb{E}[T_{\mathrm{exit}}]&\le m/\delta^m<\infty.
+    \end{aligned}
+    \end{equation}
+    The existence of three mean roots alone does not imply permanent lock-in or long residence.
+\end{enumerate}
+\end{proposition}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig2_theory_dynamics.pdf}
+    \caption{Verification of Propositions~\ref{prop:clipped_drift} and~\ref{prop:row_decay}. (a)~Exact clipped drift $D(w)$ ($\lambda{=}0.005,\eta{=}0.02$): upper clipping bends $D(w)$ downward near $1$, placing the three roots at $0.0400$, $0.3010$, and $0.9860$, with $D(1){=}-3.70{\times}10^{-3}<0$. The gated drift is negative above its zero at $0.0150$ (rounded). (b)~A representative 24-node, 600-step trajectory (seed 20261201) after a 25-step noise burst. At steps 150, 300, 450, and 600, ungated $w_{AX}$ spans $0.985$--$1.000$ for this seed and $0.970$--$1.000$ across five seeds. Gated $w_{AX}$ remains zero. (c)~On a pure plastic row, \texttt{ROW} keeps 2-hop scores invariant at $0.2275$ across $\Delta t \in [0,120]$, whereas sub-stochastic \texttt{FLOOR} ($b{=}1$) and \texttt{LEAK} decay monotonically.}
+    \label{fig:theory}
+\end{figure*}
+
+\paragraph{Clipping and fast escape.}
+Replacing the clipped increment with $\eta$ can give a spurious positive drift at $w=1$. With $\lambda=0.005$, $\eta=0.02$, and $p(w)=0.01+0.5w$, the unclipped drift is $0.0002 + 0.005w > 0$ everywhere on $[0,1]$, yielding no low or middle root. For Figure~\ref{fig:theory}a, let $G$ be the standard normal CDF and $z(w)=(0.2275w-0.08)/0.018$. The ungated response is $p(w)=0.01+0.25[G(z(w))-G(z(0))]$. For comparison, the gated drift is $(c-1)w+0.0005(1-cw)$ with $c=\exp(-1/30)$. For the clipped ungated model (Figure~\ref{fig:theory}a), bisection locates roots at $0.040037$, $0.300988$, and interior $0.985969$ with $D(1) = -0.003700 < 0$. Moreover, satisfying all three-root stability conditions of Proposition~\ref{prop:clipped_drift}(1) does not guarantee metastability: taking $\lambda{=}0.35$, $\eta{=}0.72$, and smooth increasing $p(w){=}0.05 + 0.50/(1+e^{-(w-0.30)/0.03})$ produces transverse roots $(0.1044, 0.2451, 0.7774)$ with $F'(r_1){=}0.668 < 1$, $F'(r_2){=}2.080 > 1$, and $F'(r_3){=}0.293 < 1$, yet trajectories starting at $r_3$ cross below $r_2$ in a median of just \textbf{17 steps} (mean $22.8$; proof in Appendix~\ref{app:proofs}).
+
+\subsection{Row Normalization on Pure and Mixed Structural--Plastic Rows}
+Let $R(w) = w / \|w\|_1$ denote row normalization for non-zero $w \in \mathbb{R}_+^n$.
+
+\begin{proposition}[Boundary of Decay Cancellation]
+\label{prop:row_decay}
+For non-zero $u, v \in \mathbb{R}_+^n$, $R(u) = R(v)$ if and only if $u = c v$ for some $c > 0$. Thus uniform decay $w(\gamma) = \gamma b$ ($\gamma > 0$) cancels under $R$ on purely plastic rows ($s = \mathbf{0}$). On a mixed row $w(\gamma) = s + \gamma b$ with fixed structural weights $s \ge 0$, plastic weights $b \ge 0$, $S = \sum_k s_k > 0$, and $B = \sum_k b_k > 0$ (without itemwise saturation),
+\begin{equation}
+\frac{\partial R_j(w(\gamma))}{\partial \gamma} = \frac{b_j S - s_j B}{(S + \gamma B)^2},
+\end{equation}
+which vanishes across the row if and only if $s/S = b/B$. For a single row of edge weights $w$, the sub-stochastic kernel has entries
+\[
+K_j^{\mathrm{FLOOR}}(w)=\frac{w_j}{\max(1,\|w\|_1)}.
+\]
+Thus $K_j^{\mathrm{FLOOR}}(w)=R_j(w)$ for $\|w\|_1\ge1$. Below that threshold the entry equals $w_j=s_j+\gamma b_j$, so uniform decay still reduces the mass of a purely plastic row (Figure~\ref{fig:theory}c).
+\end{proposition}
+
+\subsection{Windowed Abelian Cancellation and \emph{A Priori} Local Rediscovery}
+Why not use continuous exponential sums $H_T = \sum_\ell z_\ell e^{-(T-t_\ell)/\tau}$ or fixed-horizon integer quantization $\operatorname{round}(2^{48} z_\ell e^{-(T_{\mathrm{end}}-t_\ell)/\tau})$ for retractable online memory?
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+    \item \emph{Rounding.} Floating-point addition need not be associative. For two valid unit events $z_0{=}1.0$ ($t{=}0$) and $z_1{=}1.0$ ($t{=}1200, \tau{=}30$), retracting $z_1$ leaves exact $0.0$ instead of $4.25{\times}10^{-18}$ ($100\%$ relative absorption).
+    \item \emph{Unbounded-horizon quantization dilemma.} Fixed-endpoint quantization requires knowing stream end $T_{\mathrm{end}}$ in advance. Quantizing relative to fixed origin $t{=}0$ via $\operatorname{round}(2^{48} z_\ell e^{+t_\ell/\tau})$ first exceeds the float64 range at integer day $t=20{,}296$ for $z_\ell=1$ and $\tau=30$. Stepwise rescaling also depends on how the interval is split. For $\tau=30$, let $f_d(S)=\operatorname{round}(S e^{-d/30})$. With $\Delta t=(1,1)$, the difference $f_1(f_1(S))-f_2(S)$ is $-1$, $+1$, and $0$ for $S=2^{48}$, $10$, and $2^{40}$, respectively.
+\end{itemize}
+
+We resolve both issues by storing quantized integer increments $q_\ell = \operatorname{round}(Q \cdot g(z_\ell)) \in \mathbb{Z}$ at their immutable event timestamps and aggregating over a sliding window $[T - \tau, T]$. Furthermore, we formalize when competitive extraction after source deletion $D$ can be repaired \emph{locally without running full reconstruction first}.
+
+\begin{theorem}[Cancellation and local repair]
+\label{thm:rediscovery} The two guarantees apply to different operations.
+\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item \textbf{Single-item cancellation.} Assume non-decreasing ingestion and query timestamps on a shared timeline, with retractions processed at the current time. Let each indexed contribution $\ell=(s_\ell,e_\ell,t_\ell,q_\ell)$ have integer weight $|q_\ell|\le Q$. For the surviving event set $E^\circ$, define
+    \begin{equation}
+    S_e(T; E^\circ) = \sum_{\ell \in E^\circ :\, e_\ell = e,\, 0 \le T - t_\ell \le \tau} q_\ell \in \mathbb{Z}.
+    \end{equation}
+    With a source hash index, a known active item can be removed by one integer subtraction once the sliding cursor is current. Advancing the cursor costs amortized $O(1)$ operations per event under monotone time. With arbitrary-precision integers, the result agrees bitwise with recomputing the window sum. This counts arithmetic operations and excludes the separate cost of repairing affected bindings.
+    \item \textbf{\emph{A priori} local repair under monotone IIA candidate sets.} Suppose each stream coordinate $i$ executes a deterministic discovery operator $\Phi_i(X) = \psi_i(\mathcal{C}_i(X))$ under the following assumptions.
+    \begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=1pt]
+        \item \emph{Fixed candidates.} Deleting records only removes those records from the candidate set, so $\mathcal{C}_i(X^{-D}) = \mathcal{C}_i(X) \setminus D$ (window endpoints do not compress across tombstones and candidate eligibility at $i$ does not depend on choices at $j \neq i$).
+        \item \emph{Independence of Irrelevant Alternatives (IIA).} $\psi_i$ selects the highest-ranked declaration when $\mathcal{C}_i$ is nonempty and no winner otherwise. The ranking is a fixed strict total order $\succ_i$ on declarations, so $\psi_i(\mathcal{C}_i) \notin D \implies \psi_i(\mathcal{C}_i \setminus D) = \psi_i(\mathcal{C}_i)$.
+    \end{enumerate}
+    The reverse index identifies the following set before any reconstruction takes place.
+    \begin{equation}
+    \begin{aligned}
+    \widehat L(D)&=\{i:\psi_i(\mathcal C_i(X))\in D\}\\
+      &=\bigcup_{d\in D}\{i\in\mathrm{rev}[d]:w_i=d\},
+    \end{aligned}
+    \end{equation}
+    Here $w_i$ denotes the current winner. This set contains every position at which filtering and rebuilding disagree. Scanning each affected list in priority order until the first surviving declaration restores the exact bindings and aggregates. This inspects at most $\sum_{i\in\widehat L(D)}|\mathcal C_i(X)|$ candidate entries, including skipped tombstones, in addition to the reverse-index lookup and filtering.
+\end{enumerate}
+\end{theorem}
+
+Appendix~\ref{app:proofs} gives proofs and counterexamples illustrating how local repair can fail when these assumptions are relaxed.
+
+% ============================================================================
+\section{Memory Architecture}
+\label{sec:method}
+
+We describe four operations and specify which parts of the design each experiment exercises.
+
+\paragraph{1. Immutable provenance and hard revisions.}
+Each assertion retains its source ID, timestamp, and entity anchors. Reports for a facility--protocol pair share a relation node carrying the first and last report times. Explicit overrides mask the soft state during readout. Undoing an override exposes the next surviving revision or the underlying statistics.
+
+\paragraph{2. Windowed statistics.}
+Each report adds $Q\operatorname{sign}(v)$ to its edge sum, with $Q=2^{40}$ and a 30-day window. In the controlled graph, let $x=S_e(T)/(5Q)$. The observation--protocol link has weight $0.55+0.45\min(1,\max(0,x))$ and the protocol--requirement link has weight $0.55$. Ticket--registry, registry--observation, and field-note--observation links each have weight $0.75$. The repaired ticket--field-note link has weight $0.75\min(1,q/Q)$, where $q$ is its active integer sum. All links are bidirectional. Protocol selection uses unclipped sums. Evaluation queries do not update edges.
+
+\paragraph{3. Seeding, diffusion, and local chain assembly.}
+We rank all surviving records by cosine similarity and BM25, then combine the top 50 from each channel using reciprocal rank fusion (RRF, $k=60$) \citep{cormack2009reciprocal}. Let $A$ contain the first three fused records. We min--max normalize each channel over all records, mapping a constant channel to zero. With normalized dense and lexical scores $d_i$ and $b_i$, the seed weights are
+\begin{equation}
+\label{eq:seed}
+u_i=(d_i+b_i)/2,\quad
+s_i=\frac{\exp(10u_i)}{\sum_{j\in A}\exp(10u_j)}
+\quad(i\in A).
+\end{equation}
+Other seeds have zero weight. Starting from Eq.~\eqref{eq:seed}, one-step lookup computes $a^{\mathrm N}=(1-\alpha)s+\alpha K^\top s$. Diffusion iterates $a^{\mathrm G}=(1-\alpha)s+\alpha K^\top a^{\mathrm G}$ until $\|\Delta a\|_1<10^{-12}$. We use $\alpha=0.65$ and $K_{ij}=W_{ij}/\max(1,\sum_k W_{ik})$.
+
+The highest-ranked record is the entry. Only nodes scoring above $10^{-12}$ participate in the facility search. If the entry is an observation or a protocol record, it identifies the facility directly, and the assembler starts with the facility's observation. Otherwise, the assembler considers paths of one or two hops to a facility-identifying record. It maximizes the endpoint score times the product of path weights. A one-hop path retains only the entry as a prefix. A two-hop path retains both the entry and the intermediate bridge record.
+
+The assembler then appends the selected protocol and its requirement. It uses the earliest surviving report for original-version questions and the largest window sum for current questions after the override is withdrawn. It removes duplicates in order and fills the remaining slots by rank up to four records. If no facility is found, it returns the four highest-ranked records.
+
+\paragraph{4. Indexed local rediscovery.}
+During competitive window disambiguation ($W{=}32$), each mention $i$ caches its priority-sorted same-alias candidate declarations $\mathcal{C}_i$ alongside reverse pointers $\mathrm{rev}[d] \ni i$ (both tables have identical total cardinality, median $915$ entries per $512$-item stream). When declaration $d$ is retracted, \texttt{IndexedDisambiguator} filters $\mathrm{rev}[d]$ for positions whose current winner is $d$, picks the first surviving declaration in $\mathcal{C}_i \setminus \Tset$ without rescanning blank or unrelated window positions, subtracts the old integer contribution, and moves the contribution to the fallback edge at its original timestamp if a replacement exists. If the contribution has expired, changing the binding leaves the active sum unchanged.
+
+% ============================================================================
+\section{Experiments}
+\label{sec:exp}
+
+For the controlled experiments, we froze code, protocol, and inputs before test scoring. The offline evaluator blocks network access, subprocesses, and credential-file reads. We verified matching deterministic artifacts in a second directory (Appendix~\ref{app:repro}). Timing measurements are separate. This is a locked re-evaluation of previously studied tasks. The mechanism traces in Figure~\ref{fig:theory} illustrate Propositions~\ref{prop:clipped_drift} and~\ref{prop:row_decay} and are separate from the windowed estimator.
+
+\subsection{Retrieval on Controlled Graphs}
+Eight development and 24 test clusters use disjoint entity names. Each contains three main stories and six distractor facilities. We reuse 2,688 frozen vectors from \texttt{qwen3.7-text-embedding-flash}. Each has 1,024 dimensions. Each story yields a direct current question, a current question starting at a ticket, a direct original-version question, and a ticket question after retraction. The benchmark supplies temporal intent. Table~\ref{tab:v4_retrieval} and Figure~\ref{fig:retrieval} use $K=4$ and $\alpha=0.65$. Selecting $\alpha$ on development data from $\{0.40,0.65,0.85\}$ also gives GC 240/288.
+
+\paragraph{Reports and revisions.}
+Two stories per cluster change protocol (48/72). The first of five early reports is correct. Each of the other four has error probability 0.20. For each recent group of nine, an independent draw has initial error probability 0.32, with either alternative equally likely on error. We redraw the entire group until at least five reports are correct. This conditions the benchmark on a correct majority. Observed errors were 174/648 (26.85\%) overall in the recent groups and 21/72 (29.17\%) on the final report. We apply and withdraw a temporary override before querying on day 64.
+
+\paragraph{Closed-loop repair.}
+For each sensor alias, the erroneous registration (confidence 9) wins over the field note (7) at ingestion. We remove the winning declaration in two copies. Filtering drops its link. Indexed repair selects a surviving declaration and derives the replacement edge from its integer contribution. All 72 repaired test bindings matched exhaustive reconstruction without the withdrawn record. A direct hit requires the observation, protocol, and limit. A bridged hit requires the ticket, linking record, protocol, and limit. CompleteChain@4 requires every slot. The non-target rate counts returned records outside all accepted slots.
+
+\input{tables/tab_main_longitudinal.tex}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig3_retrieval_pareto.pdf}
+    \caption{Retrieval under a four-record budget. (a) NC and GC both recover all 72 one-hop current chains. On two-hop current queries GC recovers 72/72 and NC recovers 0/72. After retraction, GC recovers 25/72. (b) Overall results across 288 queries.}
+    \label{fig:retrieval}
+\end{figure*}
+
+We use 10,000 paired bootstrap resamples of the 24 clusters for percentile 95\% intervals \citep{efron1979bootstrap}. Two-sided exact sign flips with Holm adjustment cover nine retrieval contrasts \citep{holm1979simple}, including both definitions of current questions. The frozen protocol sets minimum GC gains of 15 percentage points (pp) over NC both overall and on two-hop current questions, 15 pp over GF overall, 20 pp over NoTime on original questions, 10 pp over Latest1 on all 216 current questions, and 30 pp over Filter after retraction. All six gains meet their respective minima, with positive lower confidence bounds and adjusted $p<0.01$.
+
+\paragraph{Routing.}
+NC and GC both cover 72/72 direct current questions. On two-hop current questions NC reaches the registry but cannot activate the facility in one step. GC gains 100 pp, 72/72 versus 0/72 (adjusted $p=1.07\times10^{-6}$). Overall GC exceeds NC by 33.33 pp (95\% CI 30.56 to 36.11). Both flat readers score 0/288, giving GC an 83.33 pp advantage over GF (80.56 to 86.11).
+
+\paragraph{Version and noise.}
+Selecting the earliest report yields 71/72 versus 24/72 for NoTime, a gain of 65.28 pp (62.50 to 66.67). In the single failure the observation ranks first lexically, 16th by cosine, and fourth after fusion. Three requirement records seed diffusion. The top requirement reaches a protocol in one hop. Only the entry is retained as a prefix, so the original limit is retrieved but the observation is absent even after rank filling. Across all 216 current questions, including retractions, GC beats Latest1 by 22.69 pp (169 versus 120 hits, 15.28 to 30.09). On the 144 current questions without retraction the difference is 29.17 pp (144 versus 102, 19.44 to 38.89). Both adjusted $p$-values are $9.16\times10^{-5}$.
+
+\paragraph{Retraction and entry rank.}
+GC recovers 25/72 chains versus 0/72 for Filter, a gain of 34.72 pp (23.61 to 45.83, adjusted $p=6.10\times10^{-5}$). All 25 tickets seeded in the top three succeed. In the 47 misses the target ranks first by BM25 but sixth to twelfth by cosine. RRF ranks 4 through 8 account for 12, 15, 14, 5, and 1 misses, respectively. All 141 leading records are other incident tickets. None are registry records. The replacement edge exists but the target receives no seed mass.
+
+\paragraph{Natural dialogue.}
+Six LoCoMo conversations \citep{maharana2024locomo} provide 24 single-hop, 24 multi-hop, and 12 temporal questions. Objective turns matching literal entities in two earlier turns can link the pair if both precede the bridge session and lack a structural edge. The same 30-day integer window aggregates these events. Without predicate labels the chain reader uses a connected witness. At $K=4$, NF, NC, GF, and GC achieve 26, 28, 31, and 31 hits out of 60. Each obtains 4/24 on multi-hop questions. With six clusters the smallest attainable adjusted $p$ across seven comparisons is $7(2/2^6)=0.21875$. These results are descriptive.
+
+At $K=20$, we rank by diffusion score, cycle four development turns as noise for 80 steps, and delete three sources per conversation, prioritizing bridges. We compare ordered lists with a full rebuild after each deletion, replaying noise for the method that learns from it. StaticGraph, write-gated WindowedAbelian, and UngatedHebb each recover 36/60 gold sets at all three checkpoints (before noise, after noise, and after the third deletion).
+
+After noise, StaticGraph has no nonstructural edges, so its unsupported fraction is undefined. WindowedAbelian has 0/154 unsupported edges. UngatedHebb adds one unit per co-retrieved pair and has 3,768/3,768 unsupported edges. StaticGraph and WindowedAbelian each show zero maximum weight error and 0/180 list mismatches across the three deletions. UngatedHebb reaches an error of 1.0 and 35/180 mismatches.
+
+Natural capture occurs in 3/6 conversations. Only 2/6 have active gated edges before noise. The seven events in \texttt{conv-42} have already expired. The first deletion removes the supporting bridge for all 24 active edges in \texttt{conv-44} and all 130 in \texttt{conv-50}. None expire during the intervening 0.0001 days. This leaves little evidence for generalizing the repair result to natural dialogue.
+
+\subsection{State Recovery and Indexed Repair}
+\label{sec:repair}
+We evaluate state estimation and repair on the frozen benchmark streams (Table~\ref{tab:v4_state_retraction}, Figure~\ref{fig:unlearn}):
+
+\input{tables/tab_state_repair.tex}
+
+\begin{figure*}[p]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig4_exact_unlearning.pdf}
+    \caption{(a) Habit recovery on 240 streams and agreement with full recomputation in 101 trials at history length $n=1000$. Replay and rescanning also achieve exact agreement. (b) Median in-memory deletion latency on a logarithmic scale. (c) Median fraction of positions reread at the first and third deletion. Counts give joint matches at each step. The dashed line marks the 10\% upper bound for the first-step indexed median.}
+    \label{fig:unlearn}
+\end{figure*}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item \textbf{Recovery on 240 conflict streams.} All four methods obeyed 960/960 overrides and restored the uninterrupted soft state on 240/240 streams. Each selected 30 days on development data. DiscreteWindow and WindowedAbelian tied at 62/80. On the test set, WindowedAbelian recovered 201/240 habits, closing 70\% of the gap between LayeredAbelian (187/240) and DiscreteWindow (207/240). HebbianDualTrack recovered 186/240.
+
+    We report 95\% paired bootstrap intervals over streams and apply Holm adjustment to four exact two-sided sign-flip tests. In ascending order of raw $p$, the multipliers are 4, 3, 2, and 1. LayeredAbelian minus DiscreteWindow was $-8.33$ pp (95\% CI $[-12.50,-4.58]$, adjusted $p=3.52\times10^{-4}$). WindowedAbelian gained 5.83 pp over LayeredAbelian ($[2.08,10.00]$, adjusted $p=0.0198$) and 6.25 pp over HebbianDualTrack ($[1.67,10.83]$, adjusted $p=0.0213$). Against DiscreteWindow its difference was $-2.50$ pp ($[-4.58,-0.83]$, adjusted $p=0.03125$).
+    \item \textbf{Precision and cost.} For $n=100,300,1000$ we alternate method order, discard one warm-up, and time 101 paired updates with one readout each. The integer window matches 303/303 rebuilds. Its median times are 2.8, 4.1, and 5.7 microseconds. All items are active, so a deletion takes one source lookup and no expiry work. A clipped counter needs $O(|W_e|)$ work to rescan an active window. This implementation iterates retained history to find those items, inspecting 999 survivors at $n=1000$. The floating exponential inner sum matches the accurately summed reference bitwise in 8/303 trials and within $10^{-12}$ in 303/303. At $n=1000$ the maximum inner-sum error is $6.61\times10^{-13}$. The maximum readout error is $4.03\times10^{-14}$. At day 25,000 the integer result after deleting a recent and an expired item matches reconstruction exactly. Each call makes one lookup. The first also visits one expired slot.
+    \item \textbf{Local repair.} On 120 streams of length 512, the candidate window looks back 32 positions. The soft window spans 128 positions. A mention contributes its confidence divided by ten, quantized at $Q=2^{40}$. We rank active edges by their unclipped integer sums. Before each of three deletions a fresh exhaustive scan chooses the declaration with the most bindings, breaking ties by earliest position. All methods share this sequence. The first deletion changes 1,199 bindings across 120/120 streams. Of these, 1,036 acquire a replacement across 117/120 streams. Filtering matches all three outputs on 3/120 streams. It matches the full vector of sums on 96/120 and the top four on 104/120. Its maximum edge error is 2.5. Scanning and indexing agree jointly on 120/120 streams at every step. The protocol requires exact indexed repair at each step and a first-step median reread fraction below 10\%. The median falls from 11.23\% for scanning to 2.34\% for indexing (P95 12.11\% and 2.73\%, respectively). The indexed maximum is 2.93\%. Median checks as a share of exhaustive window positions are 2.991\% for scanning and 0.091\% for indexing on live positions, rising to 3.088\% and 0.185\% when tombstone skips are included. These ratios exclude reverse-pointer traversal.
+\end{enumerate}
+
+\subsection{End-to-End Question Answering}
+\label{sec:qa}
+We send the same 288 questions and four retrieved records per configuration to \texttt{deepseek-v4-flash} in JSON mode at temperature zero. No gold answers, chain labels, or method names enter the prompt. Each relation exposes first and last report days and the current count. Flat requests an evidence-based limit code. Epistemic additionally requires explicit support for every link. It also requires day-one evidence for original use or at least five reports for current use. This prompt uses knowledge of the generator. It is a benchmark-specific guardrail.
+
+\input{tables/tab_llm_fmr.tex}
+
+\begin{figure*}[p]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig5_llm_qa.pdf}
+    \caption{Generated answers on the same 288 test questions. (a) Exact accuracy by probe, 72 questions per column. (b) GC abstention on 240 complete and 48 incomplete chains and rule FMR on the latter. Neither prompt made a wrong assertion on an incomplete GC chain.}
+    \label{fig:llm}
+\end{figure*}
+
+\paragraph{Scoring.}
+Table~\ref{tab:llm_fmr} and Figure~\ref{fig:llm} use deterministic rules without blinded human review. Human FMR is null. We require a valid JSON object with status, answer, and cited IDs. Accuracy requires SUPPORTED and the exact code after trimming and case folding. Precision conditions on SUPPORTED. On incomplete chains, INSUFFICIENT with a null answer is a correct abstention. Any supported answer there is an unsupported assertion under the coverage rule. Only a wrong one counts toward rule FMR. Empty denominators are undefined. We match citations against 16-digit hexadecimal context IDs. Membership alone cannot establish entailment.
+
+\paragraph{Retrieval comparisons.}
+GC + Flat scores 212/288 (73.61\%) versus 129/288 for NC, 195/288 for Filter, 164/288 for NoTime, and 166/288 for Latest1. The respective paired gains in pp with 95\% intervals are 28.82 [26.04, 31.60], 5.90 [3.13, 9.03], 16.67 [16.67, 16.67], and 15.97 [10.76, 21.18]. We use the same 24-cluster procedure with a separate four-test Holm family (adjusted $p=4.77\times10^{-7}$, $4.88\times10^{-4}$, $4.77\times10^{-7}$, and $6.10\times10^{-5}$). NoTime loses exactly two correct answers per cluster. Latest1 makes 26 wrong assertions on 97 incomplete chains. NoTime mostly abstains on missing evidence.
+
+\paragraph{Prompt comparison.}
+On GC, Flat and Epistemic each answer 211/240 complete chains correctly. Stricter instructions reduce complete-chain abstentions from 24 to 13 but increase parse failures from 5 to 16. On incomplete chains abstentions rise from 47/48 to 48/48. Both have rule FMR 0/48. Flat recovers the correct original limit once without the observation, accounting for its one-answer lead over Epistemic (211/288 overall). Neither prompt cites an out-of-context ID (0/683 and 0/722 items).
+
+Caching by model, temperature, and hashes of prompt and payload reduces 1,728 cases to 939 requests (387,987 input and 401,416 output tokens, 789,403 total). All 23 distinct unparseable responses reached the 2,048-token output limit, including 21 empty answers. They remain failures in the accuracy denominator and receive no abstention credit. Offline replay fixes the observed responses. It cannot guarantee identical future API outputs.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+In fixed windows with independent candidate rankings, the index restored the same bindings as a full rebuild on all 120 test streams. Median rereading fell from 11.23\% to 2.34\% of stream positions. In the closed-loop study, the repaired graph yielded 240/288 complete chains (83.33\%). Recovery after retraction was limited by seed selection, and the natural-dialogue results do not establish a multi-hop advantage.
+
+\section*{Limitations}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item \textbf{Seed selection.} Competing tickets displace the target from the top three in 47/72 cases after retraction. The imposed majority also favors aggregation. Neither the resulting retrieval gain nor the observed noise rate estimates performance on unconstrained streams.
+
+    \item \textbf{Window choice.} On these streams, the windowed integer method trailed the clipped counter by 2.50 pp. This comparison does not establish a universal cost of reversibility. The accumulator uses Python arbitrary-precision integers. Its bit width depends on the number and size of active contributions.
+    \item \textbf{Local repair.} Theorem~\ref{thm:rediscovery}(2) requires fixed windows that preserve tombstones and deterministic rankings that satisfy IIA. Extractors with compressed active-count windows, intra-sentence mutual-exclusion constraints, or multi-hop coreference cascades require propagating updates along an explicit dependency graph or falling back to checkpoint rebuilds.
+    \item \textbf{Natural dialogue graph sparsity and deterministic QA grading.} Six-cluster LoCoMo diagnostics lack statistical power for multi-comparison testing and exhibit sparse literal cross-session bridging ($4/24$ multi-hop at $K{=}4$). All LLM QA metrics in Table~\ref{tab:llm_fmr} reflect deterministic program scoring on a single model (\texttt{deepseek-v4-flash}). We conducted no blinded human review. Logical retraction does not imply physical erasure of backups, vector caches, or external API logs.
+\end{enumerate}
+\FloatBarrier
+\begingroup
+\small
+\setlength{\bibsep}{3pt plus 1pt minus 1pt}
+\bibliographystyle{plainnat}
+\bibliography{references}
+\endgroup
+
+% ============================================================================
+\onecolumn
+\appendix
+
+\section{Proofs and Constructive Counterexamples}
+\label{app:proofs}
+
+\subsection{Proof of Proposition~\ref{prop:clipped_drift} and Fast-Escape Counterexample}
+\begin{proof}
+Given $w_t = w \in [0,1]$, if $I_t = 0$ (probability $1-p(w)$) then $w_{t+1} = aw$; if $I_t = 1$ (probability $p(w)$) then $w_{t+1} = \min(1, aw + \eta) = aw + \min\{\eta, 1-aw\}$. Taking conditional expectation and subtracting $w$ gives $D(w) = (a-1)w + p(w)\min\{\eta, 1-aw\} = -\lambda w + p(w)\min\{\eta, 1-aw\}$. At $w=1$, $1-a = \lambda$, so $D(1) = -\lambda + p(1)\min\{\eta,\lambda\} \le 0$ with equality iff $p(1)=1$ and $\eta \ge \lambda$.
+
+(1) Continuity of $p$ implies continuity of $D$, so sign changes on $(0,u)$, $(u,v)$, and $(v,1)$ yield at least one root per interval by the Intermediate Value Theorem. Writing $F(w) = (1-p(w))aw + p(w)\min(1, aw+\eta)$, since $\min(1, aw+\eta) \ge aw$ and both branches are non-decreasing in $w$, non-decreasing $p$ implies $F(w)$ is non-decreasing everywhere. Differentiability of $p$ at each root and exclusion of the kink give $F'(r)\ge 0$. Uniqueness and transversality on each sub-interval force $D'(r_{\mathrm{low}}) < 0$, $D'(r_{\mathrm{mid}}) > 0$, and $D'(r_{\mathrm{high}}) < 0$, giving $0 \le F'(r) = 1 + D'(r) < 1$ at outer roots and $F'(r_{\mathrm{mid}}) > 1$ at the middle root.
+
+(2) From any $w \in H = [h,1]$, $m$ consecutive misses ($I = 0$) reduce the weight to at most $a^m w \le a^m < h$, forcing exit from $H$. Conditional on $\{T_{\mathrm{exit}} > km\}$ and the history $\mathcal{F}_{km}$, each of the next $m$ steps while remaining in $H$ misses with conditional probability at least $\delta \le 1-\sup_H p$, so $\Pr(T_{\mathrm{exit}} \le (k+1)m \mid T_{\mathrm{exit}} > km) \ge \delta^m$. Induction over blocks gives $\Pr(T_{\mathrm{exit}} > n) \le (1-\delta^m)^{\lfloor n/m\rfloor}$ and $\mathbb{E}[T_{\mathrm{exit}}] \le m \sum_{k=0}^\infty (1-\delta^m)^k = m/\delta^m$.
+
+\emph{Fast-escape counterexample.} Set $\lambda=0.35, \eta=0.72$ ($a=0.65$) and $p(w) = 0.05 + 0.50/(1 + e^{-(w-0.30)/0.03})$. Direct evaluation gives $D(0)\approx+0.036 > 0$, $D(0.18)\approx-0.021 < 0$, $D(0.45)\approx+0.229 > 0$, $D(1)\approx-0.158 < 0$, with unique transverse roots $r_1 \approx 0.1044$, $r_2 \approx 0.2451$, and $r_3 \approx 0.7774$ and derivatives $F'(r_1)\approx 0.668$, $F'(r_2)\approx 2.080$, and $F'(r_3)\approx 0.293$. From $w_0=r_3$, three initial misses give $0.65^3r_3\approx0.213<r_2$. Across 2,000 simulated trajectories (Python random seed 2026121702), the median first passage below $r_2$ was 17 steps.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:row_decay}}
+\begin{proof}
+If $R(u) = R(v)$, then $u = (\|u\|_1 / \|v\|_1) v$ with $c = \|u\|_1/\|v\|_1 > 0$; the converse is immediate. For $w(\gamma) = s + \gamma b$ with $\|w(\gamma)\|_1 = S + \gamma B > 0$, differentiating $R_j(\gamma) = (s_j + \gamma b_j)/(S + \gamma B)$ via the quotient rule gives $\partial_\gamma R_j = [b_j(S+\gamma B) - (s_j+\gamma b_j)B]/(S+\gamma B)^2 = (b_j S - s_j B)/(S+\gamma B)^2$, which vanishes for all $j$ iff $b_j/B = s_j/S$. Under $K^{\mathrm{FLOOR}}$, the denominator $\max(1, \|w\|_1)$ equals $\|w\|_1$ for $\|w\|_1 \ge 1$ and $1$ for $\|w\|_1 < 1$.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:rediscovery} and Boundary Counterexamples}
+\begin{proof}
+(1) Over $\mathbb{Z}$, addition is associative and commutative with exact additive inverse $-q_\ell$. For any monotone query sequence $T_1 \le T_2$, an event $\ell$ leaves $[T-\tau, T]$ at most once (when $t_\ell < T - \tau$), so advancing the eviction head subtracts each expired surviving $q_\ell$ at most once in $O(1)$ amortized time. Upon retracting $s_\ell$ at time $T$ after advancing the cursor to $T$, either $t_\ell < T - \tau$ (already evicted, contributing $0$ to both incremental state and the recomputed sum) or $0 \le T - t_\ell \le \tau$ (currently included once in the running integer accumulator, so subtracting $q_\ell$ yields the exact sum of remaining active window integers). Since $|q_\ell| \le Q$ without exponential time multipliers $e^{+t_\ell/\tau}$, magnitudes are bounded by $|E^\circ| Q$ for all $T < \infty$.
+
+(2) Fix any coordinate $i$. By tombstone-preserving candidate monotonicity~(i), $\mathcal{C}_i(X^{-D}) = \mathcal{C}_i(X) \setminus D$. If $i \notin \widehat{L}(D)$, then $w_i = \psi_i(\mathcal{C}_i(X)) \notin D$. If $w_i = \varnothing$, then $\mathcal{C}_i(X) = \varnothing \implies \mathcal{C}_i(X^{-D}) = \varnothing$, so filtering and rebuilding both produce $\varnothing$. If $w_i \neq \varnothing$, then $w_i \in \mathcal{C}_i(X) \setminus D$, and by IIA~(ii) ($w_i \succ_i c$ for all $c \in \mathcal{C}_i(X)\setminus\{w_i\} \supseteq (\mathcal{C}_i(X)\setminus D)\setminus\{w_i\}$), $\psi_i(\mathcal{C}_i(X)\setminus D) = w_i$, matching the surviving unfiltered event at $i$. Hence $\{i : \text{filtered}_i \neq \Phi_i(X^{-D})\} \subseteq \widehat{L}(D)$. For every $i \in \widehat{L}(D)$, scanning the pre-cached $\succ_i$-sorted forward list $\mathcal{C}_i(X)$ and skipping tombstoned entries in $D$ returns no winner if the list is exhausted. Otherwise it returns $\max_{\succ_i}(\mathcal{C}_i(X)\setminus D) = \psi_i(\mathcal{C}_i(X^{-D}))$, establishing exact event and integer-aggregate equivalence.
+
+\end{proof}
+
+\subsection{Examples Outside the Assumptions}
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+    \item \emph{Compressed active-count window (violates i).} Stream $[0{:}d_{\mathrm{far}}(0.9),\, 1{:}d_{\mathrm{mid}}(0.2),\, 2{:}d_{\mathrm{near}}(0.8),\, 3{:}m]$ under window ``last $2$ surviving declarations''. Before deletion, $m$ sees $\{1,2\}$ and binds $d_{\mathrm{near}}$. Deleting $d_{\mathrm{near}}$ causes window compression to slide $d_{\mathrm{far}}(0.9)$ into $\{0,1\}$, whereas fixed-coordinate local candidates $\{1\}$ select $d_{\mathrm{mid}}(0.2)$.
+    \item \emph{Mutual-exclusion negative dependency (violates i/ii).} Co-occurring mentions $(m_1, m_2)$ requiring distinct entities over candidates $[d_B(9), d_A(7), d_C(4)]$ bind $m_1 \to d_B, m_2 \to d_A$. Deleting $d_B$ gives $\widehat{L}(\{d_B\}) = \{m_1\}$ (since $\mathrm{winner}(m_2) = d_A \neq d_B$); repairing only $m_1$ assigns $m_1 \to d_A$ (colliding with $m_2 \to d_A$), whereas rebuilding changes $m_2 \to d_C$.
+    \item \emph{Transitive coreference chain (violates i).} If mention $m_2$ resolves through anaphora to $m_1$'s bound entity, deleting $m_1$'s winner shifts $m_1$ and cascades to $m_2 \notin \mathrm{rev}[d]$ unless repair propagates through the reachable closure of the dependency DAG.
+\end{itemize}
+
+\section{Reproducibility}
+\label{app:repro}
+
+The \href{https://github.com/CY89022/AME-Associative-Memory-Engine}{public repository} includes the code, aggregate results, and a standalone test of indexed repair. Full replay requires two frozen vector banks, the QA response cache, and the archived inputs and manifests. These data are excluded from the public release. The source archive contains typesetting files only. The supplied protocol lock is checked automatically. On a fresh checkout without a lock, run \texttt{python -B -m ame.longitudinal\_v4\_unified lock} once. The following commands use new output directories and require no credentials. The paper scripts read the archived main and replay directories. Compile with pdfLaTeX and BibTeX and run the packaging script before the final audit when rebuilding the archive.
+
+{\small
+\begin{verbatim}
+python -B -m ame.longitudinal_v4_unified run --output results/verify-core
+python -B -m ame.longitudinal_v4_llm run --provider offline \
+  --replay results/longitudinal-v4-unified-llm/inputs.json \
+  --output results/verify-qa
+python -B paper/scripts/extract_paper_data.py
+python -B paper/scripts/generate_figures.py
+python -B paper/scripts/verify_paper_numbers.py
+\end{verbatim}
+}
+For a new, separately authorized collection, use a fresh directory and the configured cloud provider.
+{\small
+\begin{verbatim}
+python -B -m ame.longitudinal_v4_llm run --provider cloud \
+  --source results/verify-core --output results/new-qa
+\end{verbatim}
+}
+SHA-256 digests below refer to the Unified V4 lock, core manifest, and QA manifest in order. Both replays matched their respective manifests byte for byte. Machine-specific timing is excluded.
+\begin{verbatim}
+73fa696668b0f82c56bca15eeedd6f17a653346f3775559e02904d655ba7307c
+eb45a1657c9e3e5a6f4f3c7013625f0ab4143262010142b0a65711ea1993520c
+6d7c2bd54ffaa8b49e0d9ae31717e08b5fb1b1d95a604891a4a710cc97b35039
+\end{verbatim}
+
+\end{document}

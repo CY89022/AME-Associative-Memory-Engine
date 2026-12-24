@@ -1,0 +1,24 @@
+\begin{table*}[!t]
+\centering
+\small
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.12}
+\caption{CompleteChain@4 and non-target slots (percent). Each probe has 72 queries in 24 clusters ($\alpha=0.65$). The two Current columns exclude post-retraction queries.}
+\label{tab:v4_retrieval}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Method & Current 1-hop & Current 2-hop & Original & Retracted & Overall (hits) & Non-target\\
+\midrule
+NF & 0.00 & 0.00 & 0.00 & 0.00 & 0.00 (0/288) & 61.81\\
+NC & 100.00 & 0.00 & 100.00 & 0.00 & 50.00 (144/288) & 45.66\\
+GF & 0.00 & 0.00 & 0.00 & 0.00 & 0.00 (0/288) & 59.81\\
+GC-Latest1 & 70.83 & 70.83 & 98.61 & 25.00 & 66.32 (191/288) & 30.90\\
+GC-NoTime & 100.00 & 100.00 & 33.33 & 34.72 & 67.01 (193/288) & 30.47\\
+GC-Filter & 100.00 & 100.00 & 98.61 & 0.00 & 74.65 (215/288) & 28.99\\
+\textbf{GC} & 100.00 & 100.00 & 98.61 & 34.72 & 83.33 (240/288) & 22.48\\
+\bottomrule
+\end{tabular*}
+\par\smallskip\begin{minipage}{\linewidth}\footnotesize
+N and G denote one-step lookup and diffusion. F and C denote flat ranking and local assembly. Latest1 uses the last report for current queries. NoTime always selects by window count. Filter removes the previous binding without selecting a replacement.
+\end{minipage}
+\end{table*}

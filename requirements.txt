@@ -1,0 +1,5 @@
+numpy==2.5.5
+jieba==0.42.1
+setuptools==84.2.1
+pytest==9.2.0
+tzdata==2026.6
